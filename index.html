@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1a1a1a">
+<title>LivePrompter · Répet</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{
+  --bg:#141414;--panel:#1f1f1f;--panel2:#2a2a2a;--ink:#f2f2f2;--mute:#9b9b9b;--line:#3a3a3a;
+  --chord:#ffb347;--comment:#7ec8ff;--perso:#c59bff;--acc:#ff7a1a;--note:#ffe66d;--noteInk:#2b2400;--hl:#3a3320;
+  --fs:24px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit}
+/* Barre d'outils */
+#bar{position:fixed;top:0;left:0;right:0;z-index:20;background:var(--panel);border-bottom:1px solid var(--line);
+  display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px}
+.tb{min-width:48px;height:48px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);
+  display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;font-size:15px;white-space:nowrap;cursor:pointer}
+.tb.on{background:var(--acc);border-color:var(--acc);color:#111;font-weight:600}
+.tb:disabled{opacity:.35}
+.sep{width:1px;height:32px;background:var(--line);margin:0 2px;flex:none}
+.sw{width:26px;height:26px;border-radius:50%;border:3px solid transparent;flex:none;cursor:pointer}
+.sw.on{border-color:#fff}
+#songname{flex:1;min-width:80px;font-size:14px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
+#penTools,#eraseTools{display:none;gap:8px;align-items:center}
+body.m-draw #penTools,body.m-hl #penTools,body.m-erase #eraseTools{display:flex}
+body.m-draw .sw.hlc,body.m-draw #bHlSize,body.m-hl .sw.pen,body.m-hl #bWidth{display:none}
+.sw.hlc{border-radius:5px;width:30px;height:20px}
+#hl{position:absolute;left:0;top:0;pointer-events:none;z-index:0;opacity:.6}
+.row,.hdr,.note{position:relative;z-index:1}
+#ring{position:absolute;z-index:6;border:2px solid #fff;border-radius:50%;pointer-events:none;display:none;box-shadow:0 0 0 1px #000a;transform:translate(-50%,-50%)}
+.tgl{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tgl button{height:46px;padding:0 12px;border:0;background:var(--panel2);font-size:14px;cursor:pointer}
+.tgl button.on{background:#555;font-weight:600}
+/* Morceau */
+#main{padding:72px 0 40vh}
+#songname{order:0}
+#song{position:relative;max-width:1000px;margin:0 auto;padding:8px 22px;font-size:var(--fs);line-height:1.25}
+#ink{position:absolute;left:0;top:0;pointer-events:none;z-index:5}
+body.m-draw #ink,body.m-hl #ink,body.m-erase #ink{pointer-events:auto;touch-action:none}
+body.penonly #ink{touch-action:pan-y !important}
+.hdr{margin:0 0 .6em}
+.hdr .t{font-size:1.25em;font-weight:700}
+.hdr .a{color:var(--mute);font-size:.8em}
+.row{min-height:.6em;padding:2px 0;border-radius:6px}
+.row.blank{height:.7em}
+.row.chorus{border-left:4px solid var(--acc);padding-left:10px}
+.row.hl{background:var(--hl)}
+.seg{display:inline-flex;flex-direction:column;vertical-align:bottom}
+.ch{color:var(--chord);font-weight:700;font-size:.82em;line-height:1.15;min-height:1.15em;padding-right:.3em}
+.ly{white-space:pre-wrap}
+.row.cmt{color:var(--comment);font-style:italic;font-size:.85em}
+.row.cmt.sec{font-style:normal;font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:.75em;margin-top:.5em}
+.row.cc{color:var(--perso);font-style:italic;font-size:.85em}
+.row.cc.other{opacity:.45}
+.row.tab{font-family:ui-monospace,"DejaVu Sans Mono",monospace;font-size:.7em;white-space:pre;overflow-x:auto}
+.row.pic{color:var(--mute);font-size:.7em}
+body.m-text .row{cursor:pointer}
+body.m-text .row:active{background:#333}
+.note{background:var(--note);color:var(--noteInk);border-radius:8px;padding:6px 10px;margin:4px 0;font-size:.75em;
+  display:flex;gap:8px;align-items:center;cursor:pointer;box-shadow:0 2px 6px #0006}
+.note .sc{font-size:.75em;font-weight:700;opacity:.65;text-transform:uppercase}
+.note.grp{background:#9fe3ff}
+#empty{max-width:640px;margin:16vh auto 0;text-align:center;color:var(--mute);font-size:18px;padding:0 20px;line-height:1.5}
+#empty b{color:var(--ink)}
+/* Feuilles / modales */
+.veil{position:fixed;inset:0;background:#000a;z-index:40;display:none}
+.veil.on{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--panel);border-top:1px solid var(--line);
+  border-radius:16px 16px 0 0;padding:16px 18px 22px;transform:translateY(105%);transition:transform .18s;max-height:88vh;overflow:auto}
+.sheet.on{transform:none}
+.sheet h3{margin:0 0 10px;font-size:18px}
+.ctx{color:var(--mute);font-size:14px;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+textarea,input[type=text],input[type=number],select{width:100%;font:inherit;font-size:18px;background:var(--bg);color:var(--ink);
+  border:1px solid var(--line);border-radius:10px;padding:10px}
+textarea{min-height:84px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{padding:10px 14px;border-radius:20px;background:var(--panel2);border:1px solid var(--line);font-size:15px;cursor:pointer}
+.seg2{display:flex;gap:0;margin:8px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg2 button{flex:1;padding:12px;background:var(--panel2);border:0;font-size:15px;cursor:pointer}
+.seg2 button.on{background:var(--acc);color:#111;font-weight:600}
+.acts{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.btn{padding:13px 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:16px;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#111;font-weight:600}
+.btn.dng{border-color:#a33;color:#ff8a8a}
+.grow{flex:1}
+/* Liste des morceaux */
+#songs .it{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer}
+#songs .it.on{border-color:var(--acc)}
+#songs .it .n{flex:1;font-size:17px}
+#songs .it .k{font-size:13px;color:var(--note)}
+#songs .it .k2{font-size:13px;color:var(--mute)}
+#songs .div{font-size:13px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin:12px 2px 6px}
+#songs .it.miss{opacity:.45;cursor:default}
+#songs .back{color:var(--acc);font-size:15px;margin:2px 0 10px;cursor:pointer}
+.tabs{display:flex;gap:6px;margin:0 0 10px}
+.tabs button{flex:1;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:15px;cursor:pointer}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:#111;font-weight:600}
+#libSearch{margin-bottom:10px}
+#shSongs{height:88vh;display:flex;flex-direction:column}
+#songs{flex:1;overflow:auto}
+/* Revue d'intégration */
+.rv{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.rv .lbl{font-size:13px;color:var(--mute);margin-bottom:6px}
+.rv img{max-width:100%;max-height:160px;background:#fff;border-radius:6px;display:block;margin-bottom:8px}
+.rv .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rv .r select{width:auto;font-size:15px;padding:8px}
+.rv .r input{flex:1;min-width:160px;font-size:16px;padding:8px}
+pre.out{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;max-height:30vh;overflow:auto;white-space:pre-wrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:10px;z-index:90;font-size:15px;display:none}
+label.opt{display:flex;gap:10px;align-items:center;font-size:16px;margin:10px 0}
+label.opt input[type=checkbox]{width:24px;height:24px}
+.hint{font-size:14px;color:var(--mute);line-height:1.45}
+#banner{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#3b2a12;border-top:1px solid var(--acc);color:#ffd9b0;
+  display:none;align-items:center;gap:10px;padding:10px 14px;font-size:15px}
+#banner.on{display:flex}
+.box{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.box h4{margin:0 0 8px;font-size:15px}
+.st{font-size:14px;color:var(--mute)}
+.st.ok{color:#4ade80}
+.flist .it{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer;font-size:15px}
+code{font-size:.9em;background:#0006;padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body class="m-read">
+<div id="bar">
+  <button class="tb" id="bSongs" title="Morceaux">☰</button>
+  <button class="tb" id="bPrev" title="Morceau précédent de la setlist" style="display:none">⏮</button>
+  <div id="songname">Aucun morceau</div>
+  <button class="tb" id="bNext" title="Morceau suivant de la setlist" style="display:none">⏭</button>
+  <button class="tb" id="bPlay" title="Défilement">▶</button>
+  <div class="sep"></div>
+  <button class="tb on" data-mode="read" title="Lecture">👁</button>
+  <button class="tb" data-mode="text" title="Note au clavier">⌨ Note</button>
+  <button class="tb" data-mode="draw" title="Stylo">✏️</button>
+  <button class="tb" data-mode="hl" title="Surligneur">🖍</button>
+  <button class="tb" data-mode="erase" title="Gomme"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M15.5 3.5l5 5-10 10H6.5l-3-3a1.4 1.4 0 0 1 0-2z" fill="currentColor" fill-opacity=".18"/><path d="M9 9.9l5 5"/><path d="M10.5 18.5H21"/></svg></button>
+  <span id="penTools">
+    <span class="sw pen on" data-c="#ff3b30" style="background:#ff3b30"></span>
+    <span class="sw pen" data-c="#34c759" style="background:#34c759"></span>
+    <span class="sw pen" data-c="#0a84ff" style="background:#0a84ff"></span>
+    <span class="sw pen" data-c="#ffd60a" style="background:#ffd60a"></span>
+    <span class="sw hlc on" data-h="#ffe600" style="background:#ffe600"></span>
+    <span class="sw hlc" data-h="#39ff6a" style="background:#39ff6a"></span>
+    <span class="sw hlc" data-h="#ff5fd2" style="background:#ff5fd2"></span>
+    <span class="sw hlc" data-h="#33c3ff" style="background:#33c3ff"></span>
+    <span class="sw hlc" data-h="#ff9a1f" style="background:#ff9a1f"></span>
+    <button class="tb" id="bWidth" title="Épaisseur">◍ 3</button>
+    <button class="tb" id="bHlSize" title="Largeur du surligneur">▬ M</button>
+  </span>
+  <span id="eraseTools">
+    <span class="tgl"><button data-ek="px" title="Efface au pixel près (dessins)">Précise</button><button data-ek="stroke" title="Efface tout un trait d'un coup">Trait entier</button></span>
+    <button class="tb" id="bErSize" title="Taille de la gomme">● M</button>
+  </span>
+  <button class="tb" id="bUndo" title="Annuler">↶</button>
+  <div class="sep"></div>
+  <button class="tb" id="bMinus" title="Texte plus petit">A−</button>
+  <button class="tb" id="bPlus" title="Texte plus grand">A+</button>
+  <button class="tb" id="bExport" title="Intégrer les notes">✅ Intégrer</button>
+  <button class="tb" id="bSess" title="Exporter / importer une session">⇅ Session</button>
+  <button class="tb" id="bSet" title="Réglages">⚙</button>
+</div>
+
+<div id="main">
+  <div id="empty">
+    <p><b>Mode répet pour LivePrompter</b></p>
+    <p>Ouvre la bibliothèque (tes setlists et titres LivePrompter, via Dropbox ou le dossier du PC), annote pendant la répet (clavier ou stylo), puis appuie sur <b>✅ Intégrer</b> pour récupérer le fichier mis à jour.</p>
+    <p><button class="btn pri" id="bOpen0">🎵 Ouvrir la bibliothèque</button></p>
+  </div>
+  <div id="song"><canvas id="hl"></canvas><canvas id="ink"></canvas><div id="ring"></div></div>
+</div>
+
+<input type="file" id="file" accept=".txt,text/plain" multiple hidden>
+<div class="veil" id="veil"></div>
+
+<!-- Note texte -->
+<div class="sheet" id="shNote">
+  <h3 id="noteTitle">Nouvelle note</h3>
+  <div class="ctx" id="noteCtx"></div>
+  <textarea id="noteTxt" placeholder="Ta note…"></textarea>
+  <div class="chips" id="chips"></div>
+  <div class="seg2" id="notePos"><button data-v="before">Au-dessus de la ligne</button><button data-v="after">En dessous</button></div>
+  <div class="seg2" id="noteScope"><button data-v="perso">Perso (moi seul)</button><button data-v="groupe">Groupe (tout le monde)</button></div>
+  <div class="acts">
+    <button class="btn dng" id="noteDel">Supprimer</button>
+    <span class="grow"></span>
+    <button class="btn" id="noteCancel">Annuler</button>
+    <button class="btn pri" id="noteOk">Enregistrer</button>
+  </div>
+</div>
+
+<!-- Morceaux -->
+<div class="sheet" id="shSongs">
+  <h3>Bibliothèque</h3>
+  <div class="tabs"><button data-tab="sets">Setlists</button><button data-tab="all">Tous les titres</button><button data-tab="cur">En cours</button></div>
+  <input type="text" id="libSearch" placeholder="Rechercher un titre…">
+  <div id="songs"></div>
+  <div class="st" id="libState" style="margin-top:8px"></div>
+  <div class="acts">
+    <button class="btn" id="bSync">🔄 Mettre à jour</button>
+    <button class="btn" id="bLocal" style="display:none">📁 Dossier du PC…</button>
+    <button class="btn" id="bOpen">📂 Ouvrir des .txt</button>
+    <span class="grow"></span>
+    <button class="btn dng" id="bRemove">Retirer ce morceau</button>
+    <button class="btn" id="songsClose">Fermer</button>
+  </div>
+</div>
+
+<!-- Réglages -->
+<div class="sheet" id="shSet">
+  <h3>Réglages</h3>
+  <label class="opt">Mon numéro de commentaires perso (0 à 9) :
+    <input type="number" id="setNum" min="0" max="9" style="width:80px"></label>
+  <p class="hint">Dans LivePrompter : Réglages → « Show Custom Comments », coche ce numéro. Tes notes perso deviennent <code>{cc1:…}</code> et tes dessins <code>{cp1:…}</code> (avec 1 = ton numéro) : toi seul les vois.</p>
+  <label class="opt"><input type="checkbox" id="setPen"> Stylet uniquement (le doigt fait défiler, le stylet dessine)</label>
+  <p class="hint">Sans cette option : en mode stylo, un doigt dessine et deux doigts font défiler.</p>
+  <label class="opt">Vitesse de défilement (si pas de durée dans le fichier) :
+    <input type="number" id="setDur" min="30" max="900" style="width:100px"> s</label>
+  <div class="acts"><span class="grow"></span><button class="btn pri" id="setOk">OK</button></div>
+</div>
+
+<!-- Intégration -->
+<div class="sheet" id="shExp">
+  <h3>Intégrer les notes dans le morceau</h3>
+  <div id="rvList"></div>
+  <div class="lbl hint">Aperçu du fichier mis à jour :</div>
+  <pre class="out" id="rvOut"></pre>
+  <p class="hint" id="rvHint"></p>
+  <div class="acts">
+    <button class="btn pri" id="xTxt">💾 Enregistrer le .txt</button>
+    <button class="btn" id="xPng">⬇ Images</button>
+    <button class="btn" id="xShTxt" style="display:none">Partager le .txt</button>
+    <button class="btn" id="xShPng" style="display:none">Partager les images</button>
+  </div>
+  <div class="acts">
+    <button class="btn" id="xDbx">☁ Écrire dans Dropbox (dossier LivePrompter)</button>
+    <button class="btn" id="xDir" style="display:none">📁 Enregistrer dans un dossier du PC…</button>
+  </div>
+  <div class="acts">
+    <button class="btn" id="xClose">Fermer</button>
+    <span class="grow"></span>
+    <button class="btn pri" id="xDone">Terminé : repartir du fichier mis à jour</button>
+  </div>
+</div>
+
+<div id="banner"><span class="grow" id="bannerTxt"></span><button class="btn pri" id="bannerGo">Envoyer</button><button class="btn" id="bannerLater">Plus tard</button></div>
+
+<!-- Session -->
+<div class="sheet" id="shSess">
+  <h3>Session de répet</h3>
+  <div class="box">
+    <h4>Exporter</h4>
+    <p class="hint">Un fichier <code>.json</code> avec tous les morceaux ouverts et leurs annotations (notes et dessins), pour les reprendre sur le PC ou une autre tablette.</p>
+    <div class="acts">
+      <button class="btn pri" id="sxDbx">☁ Exporter vers Dropbox</button>
+      <button class="btn" id="sxDl">⬇ Télécharger le .json</button>
+      <button class="btn" id="sxShare" style="display:none">Partager…</button>
+    </div>
+  </div>
+  <div class="box">
+    <h4>Importer</h4>
+    <div class="acts">
+      <button class="btn pri" id="siDbx">☁ Depuis Dropbox</button>
+      <button class="btn" id="siFile">📂 Depuis un fichier .json</button>
+    </div>
+    <div class="flist" id="siList"></div>
+  </div>
+  <div class="box">
+    <h4>Dropbox</h4>
+    <div class="st" id="dbxState"></div>
+    <div class="st" id="qState" style="margin-top:6px"></div>
+    <div class="acts">
+      <button class="btn" id="bDbxSetup">Configurer…</button>
+      <button class="btn" id="bQSend" style="display:none">Envoyer les fichiers en attente</button>
+    </div>
+  </div>
+  <div class="acts"><span class="grow"></span><button class="btn" id="sessClose">Fermer</button></div>
+</div>
+
+<!-- Import : confirmation -->
+<div class="sheet" id="shImp">
+  <h3>Importer la session</h3>
+  <div id="impInfo" class="hint"></div>
+  <div class="acts">
+    <button class="btn" id="impCancel">Annuler</button><span class="grow"></span>
+    <button class="btn pri" id="impOk">Importer</button>
+  </div>
+</div>
+
+<!-- Dropbox : configuration -->
+<div class="sheet" id="shDbx">
+  <h3>Connexion Dropbox</h3>
+  <p class="hint">À faire une seule fois par appareil. Il te faut une « clé d'app » Dropbox (voir l'aide plus bas).</p>
+  <label class="opt" style="flex-direction:column;align-items:stretch">Clé d'app (App key)<input type="text" id="dbxKey" autocomplete="off" spellcheck="false"></label>
+  <label class="opt" style="flex-direction:column;align-items:stretch">Dossier LivePrompter dans Dropbox<input type="text" id="dbxDir" placeholder="/LivePrompter" spellcheck="false"></label>
+  <div class="acts"><button class="btn pri" id="dbxAuth">1 · Autoriser l'accès…</button></div>
+  <p class="hint">Une page Dropbox s'ouvre : clique sur « Autoriser », copie le code affiché, puis colle-le ici.</p>
+  <label class="opt" style="flex-direction:column;align-items:stretch">Code d'autorisation<input type="text" id="dbxCode" autocomplete="off" spellcheck="false"></label>
+  <div class="acts">
+    <button class="btn dng" id="dbxLogout">Déconnecter</button><span class="grow"></span>
+    <button class="btn" id="dbxClose">Fermer</button>
+    <button class="btn pri" id="dbxOk">2 · Valider le code</button>
+  </div>
+  <details class="hint" style="margin-top:12px"><summary>Comment obtenir la clé d'app ?</summary>
+  <ol>
+    <li>Va sur <b>dropbox.com/developers/apps</b> → « Create app ».</li>
+    <li>Choisis « Scoped access », puis « <b>Full Dropbox</b> » (pour écrire dans ton dossier LivePrompter), donne un nom (ex. <i>LP Repet Fred</i>).</li>
+    <li>Onglet « Permissions » : coche <code>files.metadata.read</code>, <code>files.content.read</code>, <code>files.content.write</code>, puis « Submit ».</li>
+    <li>Onglet « Settings » : copie l'<b>App key</b> et colle-la ci-dessus. Pas besoin de « Redirect URI » ni d'« App secret ».</li>
+  </ol></details>
+</div>
+
+<input type="file" id="jsonFile" accept=".json,application/json" hidden>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const KEY = 'lpRepet.v1';
+const CHIPS = ['Plus doux','Plus fort','Ralentir','Accélérer','Break','Stop','x2','Attention montée','Changement tonalité','Solo','Couper','On reprend ici'];
+
+// ---------- état ----------
+let S = { songs:[], cur:-1, set:{ num:1, penOnly:false, dur:180, fs:24, color:'#ff3b30', width:3, hlColor:'#ffe600', hlSize:'M', eraseKind:'px', eraseSize:'M', dbxKey:'', dbxDir:'/LivePrompter', device:'' } };
+try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.songs) S = Object.assign(S, j, { set:Object.assign(S.set, j.set||{}) }); } catch(e){}
+let mode = 'read', undoStack = [];
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ toast('Mémoire du navigateur pleine : intègre puis retire des morceaux.'); } }
+const song = () => S.songs[S.cur];
+const uid = () => Math.random().toString(36).slice(2,9);
+function toast(t){ const e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>e.style.display='none',2600); }
+function esc(s){ return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function snapshot(){ const s=song(); if(!s) return; undoStack.push(JSON.stringify({n:s.notes,k:s.strokes})); if(undoStack.length>40) undoStack.shift(); }
+$('bUndo').onclick = () => { const s=song(); const u=undoStack.pop(); if(!s||!u) return; const o=JSON.parse(u); s.notes=o.n; s.strokes=o.k; save(); render(); };
+
+// ---------- parsing ChordPro / LivePrompter ----------
+function meta(text){
+  const m={};
+  for (const l of text.split('\n')){
+    const t=l.match(/^\{(title|t|artist|subtitle|st|duration|tempo)\s*:\s*(.*?)\}\s*$/i);
+    if(t){ const k=t[1].toLowerCase(); const key={t:'title',st:'subtitle'}[k]||k; if(!m[key]) m[key]=t[2].trim(); }
+  }
+  return m;
+}
+function durSec(d){ if(!d) return 0; const p=d.split(':').map(Number); return p.length===2? p[0]*60+p[1] : (p[0]||0); }
+
+function lyricHTML(line){
+  if (!/\[[^\]]+\]/.test(line)) return '<span class="ly">'+(esc(line)||'&nbsp;')+'</span>';
+  const parts=line.split(/\[([^\]]+)\]/); let h='';
+  if (parts[0]) h+='<span class="seg"><span class="ch"></span><span class="ly">'+esc(parts[0])+'</span></span>';
+  for (let i=1;i<parts.length;i+=2){
+    const ly=parts[i+1]||'';
+    h+='<span class="seg"><span class="ch">'+esc(parts[i])+'</span><span class="ly">'+(ly?esc(ly):'&nbsp;')+'</span></span>';
+  }
+  return h;
+}
+
+function buildRows(text){
+  const lines=text.split('\n'), rows=[]; let chorus=false, tab=false, hl=false;
+  const myNum=String(S.set.num);
+  lines.forEach((raw,i)=>{
+    const l=raw.replace(/\s+$/,'');
+    if (l.startsWith('#')) return;
+    const tg=l.match(/^\{([^}:]+)(?::(.*))?\}$/);
+    if (tg && !/\}\s*\{/.test(l)){
+      const n=tg[1].trim().toLowerCase(), v=(tg[2]||'').trim(); let m;
+      if (n==='soc'||n==='start_of_chorus'){ chorus=true; return; }
+      if (n==='eoc'||n==='end_of_chorus'){ chorus=false; return; }
+      if (n==='sot'||n==='start_of_tab'){ tab=true; return; }
+      if (n==='eot'||n==='end_of_tab'){ tab=false; return; }
+      if (n==='soh'||n==='start_of_highlight'){ hl=true; return; }
+      if (n==='eoh'||n==='end_of_highlight'){ hl=false; return; }
+      if (n==='c'||n==='comment'){
+        const sec=/^(intro|couplet|refrain|pré-refrain|post-refrain|pont|outro|solo|instrumental|interlude|break|fin|coda|riff|accroche|breakdown|tag)\b/i.test(v);
+        rows.push({i, cls:'cmt'+(sec?' sec':''), html:esc(v)}); return;
+      }
+      if ((m=n.match(/^(?:cc|customcomment)(\d)$/))){ rows.push({i, cls:'cc'+(m[1]===myNum?'':' other'), html:'✎ '+esc(v)+(m[1]===myNum?'':' <small>(perso '+m[1]+')</small>')}); return; }
+      if (n==='p'||n==='picture'||/^(cp|custompicture)\d$/.test(n)){ rows.push({i, cls:'pic', html:'🖼 '+esc(v)}); return; }
+      return; // autres tags : invisibles
+    }
+    if (!l.trim()){ rows.push({i, cls:'blank', html:''}); return; }
+    if (tab){ rows.push({i, cls:'tab', html:esc(l)}); return; }
+    rows.push({i, cls:(chorus?'chorus':'')+(hl?' hl':''), html:lyricHTML(l)});
+  });
+  return rows;
+}
+
+// ---------- rendu ----------
+const songEl=$('song'), ink=$('ink'), ctx=ink.getContext('2d'), hlc=$('hl'), hctx=hlc.getContext('2d'), ring=$('ring');
+const HL_EM={S:.7,M:1,L:1.35}, ER_EM={S:.35,M:.8,L:1.5};
+let rowEls=[];
+function render(){
+  const s=song();
+  document.documentElement.style.setProperty('--fs', S.set.fs+'px');
+  $('empty').style.display = s? 'none':'block';
+  $('songname').textContent = s? (meta(s.text).title||s.name) + (S.curSet? '  ·  '+S.curSet.set+' '+(S.curSet.idx+1)+'/'+setSongs(S.curSet.set).length : '') : 'Aucun morceau';
+  $('bPrev').style.display=$('bNext').style.display = S.curSet? '':'none';
+  [...songEl.querySelectorAll(':scope > :not(canvas):not(#ring)')].forEach(e=>e.remove());
+  rowEls=[];
+  if(!s){ ink.width=ink.height=hlc.width=hlc.height=0; return; }
+  const m=meta(s.text);
+  const hd=document.createElement('div'); hd.className='hdr';
+  hd.innerHTML='<div class="t">'+esc(m.title||s.name)+'</div>'+(m.artist||m.subtitle?'<div class="a">'+esc(m.artist||m.subtitle)+'</div>':'');
+  songEl.appendChild(hd);
+  const notesBy={}; s.notes.forEach(n=>{ (notesBy[n.line]=notesBy[n.line]||[]).push(n); });
+  const frag=document.createDocumentFragment();
+  const noteEl=n=>{ const d=document.createElement('div'); d.className='note'+(n.scope==='groupe'?' grp':'');
+    d.innerHTML='<span class="sc">'+(n.scope==='groupe'?'groupe':'perso')+'</span><span>'+esc(n.text)+'</span>';
+    d.onclick=e=>{ if(mode==='draw'||mode==='hl'||mode==='erase') return; e.stopPropagation(); openNote(n.line,n); }; return d; };
+  const placed=new Set();
+  for (const r of buildRows(s.text)){
+    (notesBy[r.i]||[]).filter(n=>n.pos==='before').forEach(n=>{frag.appendChild(noteEl(n)); placed.add(n.id);});
+    const d=document.createElement('div'); d.className='row '+r.cls; d.dataset.line=r.i; d.innerHTML=r.html;
+    d.onclick=()=>{ if(mode==='text') openNote(r.i,null); };
+    frag.appendChild(d); rowEls.push(d);
+    (notesBy[r.i]||[]).filter(n=>n.pos!=='before').forEach(n=>{frag.appendChild(noteEl(n)); placed.add(n.id);});
+  }
+  // notes orphelines (ligne disparue) : à la fin
+  s.notes.filter(n=>!placed.has(n.id)).forEach(n=>frag.appendChild(noteEl(n)));
+  songEl.appendChild(frag);
+  requestAnimationFrame(redraw);
+}
+
+// ---------- encre ----------
+const DPR=Math.min(window.devicePixelRatio||1,2);
+function rowTop(line){ const el=songEl.querySelector('.row[data-line="'+line+'"]'); return el? el.offsetTop : null; }
+function rowAtY(y){ let best=rowEls[0]; for(const el of rowEls){ if(el.offsetTop<=y) best=el; else break; } return best; }
+function strokePts(st){ const top=rowTop(st.line); if(top===null) return null; const fs=S.set.fs;
+  if (st.u) return st.pts.map(p=>[p[0]*fs, top+p[1]*fs]);
+  const W=songEl.clientWidth; return st.pts.map(p=>[p[0]*W, top+p[1]]); }
+const widthOf=st=>st.we? st.we*S.set.fs : st.w;
+function sizeCanvas(cv,W,H){ cv.style.width=W+'px'; cv.style.height=H+'px';
+  if (cv.width!==Math.round(W*DPR) || cv.height!==Math.round(H*DPR)){ cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR); } }
+// Calques : surligneur derrière le texte, encre devant ; la gomme précise "troue" l'encre
+function paintInk(c, list, map){
+  for (const st of list){
+    if (st.k==='hl') continue;
+    c.globalCompositeOperation = st.k==='er' ? 'destination-out' : 'source-over';
+    drawStroke(c, map(st), st.k==='er' ? '#000' : st.c, widthOf(st));
+  }
+  c.globalCompositeOperation='source-over';
+}
+function redraw(){
+  const W=songEl.clientWidth, H=songEl.scrollHeight;
+  sizeCanvas(ink,W,H); sizeCanvas(hlc,W,H);
+  ctx.setTransform(DPR,0,0,DPR,0,0); ctx.clearRect(0,0,W,H);
+  hctx.setTransform(DPR,0,0,DPR,0,0); hctx.clearRect(0,0,W,H);
+  const s=song(); if(!s) return;
+  s.strokes.filter(st=>st.k==='hl').forEach(st=>drawStroke(hctx, strokePts(st), st.c, widthOf(st)));
+  paintInk(ctx, s.strokes, strokePts);
+}
+function drawStroke(c, pts, col, w){
+  if(!pts||!pts.length) return;
+  c.strokeStyle=col; c.fillStyle=col; c.lineWidth=w; c.lineCap='round'; c.lineJoin='round';
+  if(pts.length===1){ c.beginPath(); c.arc(pts[0][0],pts[0][1],w/2,0,7); c.fill(); return; }
+  c.beginPath(); c.moveTo(pts[0][0],pts[0][1]);
+  for(let i=1;i<pts.length-1;i++){ const mx=(pts[i][0]+pts[i+1][0])/2, my=(pts[i][1]+pts[i+1][1])/2; c.quadraticCurveTo(pts[i][0],pts[i][1],mx,my); }
+  const L=pts[pts.length-1]; c.lineTo(L[0],L[1]); c.stroke();
+}
+
+let cur=null; const touches=new Map(); let twoY=null;
+function pos(e){ const r=songEl.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; }
+ink.addEventListener('pointerdown', e=>{
+  const s=song(); if(!s) return;
+  if (e.pointerType==='touch'){
+    if (S.set.penOnly){ return; }
+    touches.set(e.pointerId, e.clientY);
+    if (touches.size>=2){ if(cur){ cur=null; redraw(); } twoY=avgY(); return; }
+  }
+  ink.setPointerCapture(e.pointerId);
+  const [x,y]=pos(e);
+  if (mode==='erase' && S.set.eraseKind==='stroke'){ eraseAt(x,y); cur={erase:true}; return; }
+  if (mode!=='draw' && mode!=='hl' && mode!=='erase') return;
+  const row=rowAtY(y); if(!row) return;
+  const kind = mode==='hl' ? 'hl' : mode==='erase' ? 'er' : 'pen';
+  cur={ kind, line:+row.dataset.line, top:row.offsetTop, abs:[[x,y]], id:e.pointerId, t:Date.now() };
+  if (kind==='er'){ ctx.setTransform(DPR,0,0,DPR,0,0); ctx.globalCompositeOperation='destination-out'; drawStroke(ctx,[[x,y]],'#000',ER_EM[S.set.eraseSize]*S.set.fs); ctx.globalCompositeOperation='source-over'; }
+});
+function avgY(){ let t=0; touches.forEach(v=>t+=v); return t/touches.size; }
+ink.addEventListener('pointermove', e=>{
+  if (e.pointerType==='touch' && touches.has(e.pointerId)){
+    touches.set(e.pointerId, e.clientY);
+    if (touches.size>=2){ const a=avgY(); window.scrollBy(0, twoY-a); twoY=a; return; }
+  }
+  if (mode==='erase'){ const [rx,ry]=pos(e); const d=(S.set.eraseKind==='px'? ER_EM[S.set.eraseSize]*S.set.fs : 32);
+    Object.assign(ring.style,{display:'block',left:rx+'px',top:ry+'px',width:d+'px',height:d+'px'}); }
+  if(!cur) return;
+  const [x,y]=pos(e);
+  if (cur.erase){ eraseAt(x,y); return; }
+  if (e.pointerId!==cur.id) return;
+  const evs = e.getCoalescedEvents? e.getCoalescedEvents() : [e];
+  for (const ev of evs){ const p=pos(ev); cur.abs.push(p); }
+  const seg=cur.abs.slice(-3);
+  if (cur.kind==='hl'){ hctx.setTransform(DPR,0,0,DPR,0,0); drawStroke(hctx, seg, S.set.hlColor, HL_EM[S.set.hlSize]*S.set.fs); return; }
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  if (cur.kind==='er'){ ctx.globalCompositeOperation='destination-out'; drawStroke(ctx, seg, '#000', ER_EM[S.set.eraseSize]*S.set.fs); ctx.globalCompositeOperation='source-over'; return; }
+  drawStroke(ctx, seg, S.set.color, S.set.width);
+});
+ink.addEventListener('pointerleave', ()=>{ ring.style.display='none'; });
+function endPtr(e){
+  touches.delete(e.pointerId); if(touches.size<2) twoY=null;
+  if(!cur) return;
+  if (cur.erase){ cur=null; return; }
+  if (e.pointerId!==cur.id) return;
+  const s=song(), fs=S.set.fs, c=cur; cur=null;
+  if (e.pointerType!=='mouse') ring.style.display='none';
+  const xs=c.abs.map(p=>p[0]), ys=c.abs.map(p=>p[1]);
+  const span=Math.max(Math.max(...xs)-Math.min(...xs), Math.max(...ys)-Math.min(...ys));
+  // Gomme précise : un simple appui sur un surlignage le supprime entièrement
+  if (c.kind==='er' && span<6 && Date.now()-c.t<500){
+    const i=hitStroke(c.abs[0][0], c.abs[0][1], st=>st.k==='hl');
+    if (i>=0){ snapshot(); s.strokes.splice(i,1); save(); redraw(); return; }
+  }
+  let abs=c.abs;
+  // Surligneur : un trait presque horizontal est redressé, comme un stabilo à la règle
+  if (c.kind==='hl'){
+    const h=Math.max(...ys)-Math.min(...ys), w=Math.max(...xs)-Math.min(...xs);
+    if (h<0.6*fs && w>fs){ const my=ys.reduce((a,b)=>a+b,0)/ys.length; abs=[[Math.min(...xs),my],[Math.max(...xs),my]]; }
+  }
+  snapshot();
+  const st={ id:uid(), line:c.line, u:1, pts:abs.map(([x,y])=>[+(x/fs).toFixed(3), +((y-c.top)/fs).toFixed(3)]) };
+  if (c.kind==='pen') Object.assign(st,{ c:S.set.color, w:S.set.width });
+  if (c.kind==='hl') Object.assign(st,{ k:'hl', c:S.set.hlColor, we:HL_EM[S.set.hlSize] });
+  if (c.kind==='er') Object.assign(st,{ k:'er', we:ER_EM[S.set.eraseSize] });
+  s.strokes.push(st); save(); redraw();
+}
+ink.addEventListener('pointerup', endPtr); ink.addEventListener('pointercancel', endPtr);
+function distSeg(x,y,a,b){ const dx=b[0]-a[0], dy=b[1]-a[1], L=dx*dx+dy*dy; let t=L? ((x-a[0])*dx+(y-a[1])*dy)/L : 0; t=Math.max(0,Math.min(1,t));
+  return Math.hypot(x-(a[0]+t*dx), y-(a[1]+t*dy)); }
+// dernier trait (le plus au-dessus) touché au point x,y
+function hitStroke(x,y,filter){
+  const s=song();
+  for (let i=s.strokes.length-1;i>=0;i--){ const st=s.strokes[i]; if(st.k==='er' || !filter(st)) continue;
+    const p=strokePts(st); if(!p) continue; const R=Math.max(12, widthOf(st)/2+6);
+    if (p.length===1 ? Math.hypot(p[0][0]-x,p[0][1]-y)<R : p.some((q,j)=>j>0 && distSeg(x,y,p[j-1],q)<R)) return i; }
+  return -1;
+}
+function eraseAt(x,y){
+  const s=song(); const i=hitStroke(x,y,()=>true);
+  if(i>=0){ snapshot(); s.strokes.splice(i,1); save(); redraw(); }
+}
+window.addEventListener('resize', ()=>requestAnimationFrame(redraw));
+
+// ---------- modes ----------
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+function setMode(m){
+  mode=m; document.body.className='m-'+m+(S.set.penOnly?' penonly':'');
+  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on', b.dataset.mode===m));
+  if (m!=='read') stopPlay();
+  if (m==='text') toast('Touche une ligne pour y ajouter une note');
+  if (m==='draw') toast(S.set.penOnly? 'Dessine au stylet' : 'Un doigt dessine, deux doigts font défiler');
+  if (m==='hl') toast('Surligneur : un trait horizontal est redressé automatiquement');
+  if (m==='erase') toast(S.set.eraseKind==='px'? 'Gomme précise · un appui sur un surlignage l\'efface' : 'Touche un trait pour l\'effacer en entier');
+  if (m!=='erase') ring.style.display='none';
+}
+document.querySelectorAll('.sw.pen').forEach(w=>w.onclick=()=>{ S.set.color=w.dataset.c; document.querySelectorAll('.sw.pen').forEach(x=>x.classList.toggle('on',x===w)); save(); });
+document.querySelectorAll('.sw.hlc').forEach(w=>w.onclick=()=>{ S.set.hlColor=w.dataset.h; document.querySelectorAll('.sw.hlc').forEach(x=>x.classList.toggle('on',x===w)); save(); });
+const nextSize=v=>({S:'M',M:'L',L:'S'})[v]||'M';
+$('bHlSize').onclick=()=>{ S.set.hlSize=nextSize(S.set.hlSize); $('bHlSize').textContent='▬ '+S.set.hlSize; save(); };
+$('bErSize').onclick=()=>{ S.set.eraseSize=nextSize(S.set.eraseSize); $('bErSize').textContent='● '+S.set.eraseSize; save(); };
+function drawEk(){ document.querySelectorAll('[data-ek]').forEach(b=>b.classList.toggle('on', b.dataset.ek===S.set.eraseKind)); $('bErSize').style.display = S.set.eraseKind==='px'?'':'none'; }
+document.querySelectorAll('[data-ek]').forEach(b=>b.onclick=()=>{ S.set.eraseKind=b.dataset.ek; save(); drawEk(); setMode('erase'); });
+$('bWidth').onclick=()=>{ const seq=[2,3,5,8]; S.set.width=seq[(seq.indexOf(S.set.width)+1)%seq.length]; $('bWidth').textContent='◍ '+S.set.width; save(); };
+$('bMinus').onclick=()=>{ S.set.fs=Math.max(14,S.set.fs-2); save(); render(); };
+$('bPlus').onclick=()=>{ S.set.fs=Math.min(48,S.set.fs+2); save(); render(); };
+
+// ---------- feuilles ----------
+let openSheet=null;
+function show(id){ hide(); openSheet=$(id); openSheet.classList.add('on'); $('veil').classList.add('on'); }
+function hide(){ if(openSheet) openSheet.classList.remove('on'); openSheet=null; $('veil').classList.remove('on'); }
+$('veil').onclick=hide;
+function segVal(id,v){ const g=$(id); if(v!==undefined) g.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v)); const on=g.querySelector('.on'); return on&&on.dataset.v; }
+['notePos','noteScope'].forEach(id=>$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>segVal(id,b.dataset.v)));
+
+// note texte
+let editing=null;
+CHIPS.forEach(c=>{ const b=document.createElement('span'); b.className='chip'; b.textContent=c;
+  b.onclick=()=>{ const t=$('noteTxt'); t.value = t.value.trim()? t.value.trim()+' · '+c : c; }; $('chips').appendChild(b); });
+function openNote(line, n){
+  stopPlay();
+  editing={ line, n };
+  const src=(song().text.split('\n')[line]||'').replace(/\[[^\]]*\]/g,'').trim();
+  $('noteTitle').textContent = n? 'Modifier la note' : 'Nouvelle note';
+  $('noteCtx').textContent = src? '« '+src+' »' : '(ligne vide)';
+  $('noteTxt').value = n? n.text : '';
+  segVal('notePos', n? n.pos : 'after'); segVal('noteScope', n? n.scope : 'perso');
+  $('noteDel').style.display = n? '':'none';
+  show('shNote'); setTimeout(()=>$('noteTxt').focus(),200);
+}
+$('noteCancel').onclick=hide;
+$('noteOk').onclick=()=>{
+  const txt=$('noteTxt').value.replace(/[{}]/g,'').replace(/\s*\n+\s*/g,' / ').trim();
+  const s=song(); if(!txt){ hide(); return; }
+  snapshot();
+  if (editing.n){ Object.assign(editing.n,{ text:txt, pos:segVal('notePos'), scope:segVal('noteScope') }); }
+  else s.notes.push({ id:uid(), line:editing.line, text:txt, pos:segVal('notePos'), scope:segVal('noteScope') });
+  save(); hide(); render();
+};
+$('noteDel').onclick=()=>{ const s=song(); snapshot(); s.notes=s.notes.filter(x=>x!==editing.n); save(); hide(); render(); };
+
+// morceaux
+function drawCurrent(L){
+  if(!S.songs.length){ L.innerHTML='<p class="hint">Aucun morceau ouvert.</p>'; }
+  S.songs.forEach((s,i)=>{
+    const d=document.createElement('div'); d.className='it'+(i===S.cur?' on':'');
+    const k=s.notes.length+s.strokes.length;
+    d.innerHTML='<span class="n">'+esc(meta(s.text).title||s.name)+'</span>'+(k?'<span class="k">'+k+' annotation'+(k>1?'s':'')+'</span>':'');
+    d.onclick=()=>{ S.cur=i; S.curSet=null; undoStack=[]; save(); hide(); render(); window.scrollTo(0,0); };
+    L.appendChild(d);
+  });
+}
+$('songsClose').onclick=hide;
+$('bOpen').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const files=[...e.target.files]; e.target.value='';
+  for (const f of files){
+    let t=(await f.text()).replace(/^﻿/,'').replace(/\r\n?/g,'\n');
+    const name=f.name.replace(/\.txt$/i,'');
+    const ex=S.songs.findIndex(s=>s.name===name);
+    if (ex>=0 && (S.songs[ex].notes.length||S.songs[ex].strokes.length)){
+      toast('« '+name+' » est déjà ouvert avec des notes : version conservée'); S.cur=ex; continue;
+    }
+    const s={ id:uid(), name, text:t, notes:[], strokes:[] };
+    if (ex>=0){ S.songs[ex]=s; S.cur=ex; } else { S.songs.push(s); S.cur=S.songs.length-1; }
+  }
+  S.curSet=null; undoStack=[]; save(); hide(); render(); window.scrollTo(0,0);
+};
+$('bRemove').onclick=()=>{
+  const s=song(); if(!s) return;
+  if ((s.notes.length||s.strokes.length) && !$('bRemove').dataset.sure){ $('bRemove').dataset.sure=1; $('bRemove').textContent='Confirmer (annotations perdues)'; return; }
+  delete $('bRemove').dataset.sure; $('bRemove').textContent='Retirer ce morceau';
+  S.songs.splice(S.cur,1); S.cur=Math.min(S.cur,S.songs.length-1); S.curSet=null; save(); drawLib(); render();
+};
+
+// réglages
+$('bSet').onclick=()=>{ $('setNum').value=S.set.num; $('setPen').checked=S.set.penOnly; $('setDur').value=S.set.dur; show('shSet'); };
+$('setOk').onclick=()=>{ const n=parseInt($('setNum').value,10); S.set.num=isNaN(n)?1:Math.max(0,Math.min(9,n));
+  S.set.penOnly=$('setPen').checked; S.set.dur=Math.max(30,parseInt($('setDur').value,10)||180); save(); hide(); setMode(mode); render(); };
+
+// ---------- défilement ----------
+let playing=false, lastT=0, acc=0, wake=null;
+function speed(){ const s=song(); const d=durSec(meta(s.text).duration)||S.set.dur; return Math.max(5,(document.documentElement.scrollHeight-innerHeight)/d); }
+function tick(t){ if(!playing) return; if(lastT){ acc+=speed()*(t-lastT)/1000; const px=Math.floor(acc); if(px){ window.scrollBy(0,px); acc-=px; } } lastT=t;
+  if (innerHeight+scrollY >= document.documentElement.scrollHeight-2){ stopPlay(); return; } requestAnimationFrame(tick); }
+async function startPlay(){ if(!song()) return; setMode('read'); playing=true; lastT=0; acc=0; $('bPlay').textContent='⏸'; $('bPlay').classList.add('on'); requestAnimationFrame(tick);
+  try{ wake=await navigator.wakeLock.request('screen'); }catch(e){} }
+function stopPlay(){ playing=false; $('bPlay').textContent='▶'; $('bPlay').classList.remove('on'); try{ wake&&wake.release(); }catch(e){} wake=null; }
+$('bPlay').onclick=()=> playing? stopPlay() : startPlay();
+
+// ---------- intégration ----------
+let plan=null;
+function fileSafe(t){ return (t||'Morceau').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9 _-]+/g,'').replace(/\s+/g,' ').trim() || 'Morceau'; }
+function clusters(){
+  const s=song(); const items=s.strokes.filter(st=>st.k!=='er').map(st=>{ const p=strokePts(st); if(!p) return null;
+    const xs=p.map(q=>q[0]), ys=p.map(q=>q[1]), r=widthOf(st)/2; return { st, p, b:[Math.min(...xs)-r,Math.min(...ys)-r,Math.max(...xs)+r,Math.max(...ys)+r] }; }).filter(Boolean);
+  const M=28, groups=[];
+  for (const it of items){
+    let g=groups.find(g=>!(it.b[0]>g.b[2]+M||it.b[2]<g.b[0]-M||it.b[1]>g.b[3]+M||it.b[3]<g.b[1]-M));
+    if(!g){ groups.push({ items:[it], b:it.b.slice() }); continue; }
+    g.items.push(it); g.b=[Math.min(g.b[0],it.b[0]),Math.min(g.b[1],it.b[1]),Math.max(g.b[2],it.b[2]),Math.max(g.b[3],it.b[3])];
+    // fusion en cascade
+    for (let k=groups.length-1;k>=0;k--){ const o=groups[k]; if(o===g) continue;
+      if(!(o.b[0]>g.b[2]+M||o.b[2]<g.b[0]-M||o.b[1]>g.b[3]+M||o.b[3]<g.b[1]-M)){ g.items.push(...o.items);
+        g.b=[Math.min(g.b[0],o.b[0]),Math.min(g.b[1],o.b[1]),Math.max(g.b[2],o.b[2]),Math.max(g.b[3],o.b[3])]; groups.splice(k,1); } }
+  }
+  groups.sort((a,b)=>a.b[1]-b.b[1]);
+  const erasers=s.strokes.filter(st=>st.k==='er');
+  return groups.map(g=>{
+    const pad=12, sc=2, [x0,y0,x1,y1]=g.b; const w=x1-x0+pad*2, h=y1-y0+pad*2;
+    const mk=()=>{ const c=document.createElement('canvas'); c.width=Math.ceil(w*sc); c.height=Math.ceil(h*sc); const k=c.getContext('2d'); k.setTransform(sc,0,0,sc,0,0); return [c,k]; };
+    const shift=pts=>pts && pts.map(([a,b])=>[a-x0+pad,b-y0+pad]);
+    // encre du groupe, avec les coups de gomme précise
+    const [ic,ik]=mk();
+    const pens=g.items.filter(it=>it.st.k!=='hl');
+    const order=s.strokes.filter(st=>st.k==='er' || pens.some(it=>it.st===st));
+    paintInk(ik, order.map(st=>st.k==='er'? st : Object.assign({},st,{ c: st.c==='#ffd60a' ? '#d4a800' : st.c })), st=>shift(strokePts(st)));
+    const hls=g.items.filter(it=>it.st.k==='hl');
+    if (!hls.length){ const a=ik.getImageData(0,0,ic.width,ic.height).data; let any=false; for(let i=3;i<a.length;i+=16){ if(a[i]>20){ any=true; break; } } if(!any) return null; }
+    const [c,k]=mk(); k.fillStyle='#fff'; k.fillRect(0,0,w,h);
+    if (hls.length){ const [hc,hk]=mk(); hls.forEach(it=>drawStroke(hk, shift(it.p), it.st.c, widthOf(it.st)));
+      k.save(); k.setTransform(1,0,0,1,0,0); k.globalAlpha=.45; k.drawImage(hc,0,0); k.restore(); }
+    paintContext(k, x0-pad, y0-pad, w, h);
+    k.save(); k.setTransform(1,0,0,1,0,0); k.drawImage(ic,0,0); k.restore();
+    const row=rowAtY((y0+y1)/2);
+    return { canvas:c, line:+row.dataset.line, ctx:(song().text.split('\n')[+row.dataset.line]||'').replace(/\[[^\]]*\]/g,'').trim(), mode:'image', text:'', scope:'perso' };
+  }).filter(Boolean);
+}
+// Paroles/accords recouverts par le dessin, en gris clair sous l'encre
+function paintContext(k, ox, oy, w, h){
+  const base=songEl.getBoundingClientRect();
+  const els=[];
+  rowEls.forEach(r=>{ const leaf=r.querySelectorAll('.ch,.ly'); (leaf.length?[...leaf]:[r]).forEach(e=>els.push(e)); });
+  for (const e of els){
+    const t=e.textContent; if(!t||!t.trim()) continue;
+    const rc=e.getBoundingClientRect(); const x=rc.left-base.left-ox, y=rc.top-base.top-oy;
+    if (y>h || y+rc.height<0 || x>w || x+rc.width<0) continue;
+    const cs=getComputedStyle(e);
+    k.font=cs.fontStyle+' '+cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
+    k.fillStyle = e.classList.contains('ch') ? '#d9a35b' : '#9a9a9a';
+    k.textBaseline='middle'; k.fillText(t, x, y+rc.height/2);
+  }
+}
+function buildOutput(){
+  const s=song(), n=S.set.num, base=fileSafe(meta(s.text).title||s.name);
+  const lines=s.text.split('\n'), before={}, after={}; const add=(m,l,t)=>{ (m[l]=m[l]||[]).push(t); };
+  s.notes.forEach(x=>add(x.pos==='before'?before:after, x.line, x.scope==='groupe'? '{c:'+x.text+'}' : '{cc'+n+':'+x.text+'}'));
+  // numéro d'image unique : on évite d'écraser des images déjà intégrées
+  let k=1; const used=new Set((s.text.match(/\{(?:p|picture|cp\d|custompicture\d):\s*([^}]+)\}/gi)||[]).map(t=>t.replace(/^.*?:\s*|\}$/g,'').trim()));
+  const pngs=[];
+  plan.draw.forEach(d=>{
+    if (d.mode==='skip') return;
+    if (d.mode==='text'){ const t=d.text.replace(/[{}]/g,'').trim(); if(t) add(after,d.line, d.scope==='groupe'? '{c:'+t+'}' : '{cc'+n+':'+t+'}'); return; }
+    let fn; do { fn=base+' - note '+(k++)+'.png'; } while(used.has(fn)); used.add(fn);
+    d.fname=fn; pngs.push(d);
+    add(after,d.line, d.scope==='groupe'? '{p:'+fn+'}' : '{cp'+n+':'+fn+'}');
+  });
+  const out=[];
+  lines.forEach((l,i)=>{ (before[i]||[]).forEach(t=>out.push(t)); out.push(l); (after[i]||[]).forEach(t=>out.push(t)); });
+  return { text: out.join('\n'), pngs, fname: s.name+'.txt' };
+}
+function drawReview(){
+  const L=$('rvList'); L.innerHTML='';
+  const s=song();
+  if (!s.notes.length && !plan.draw.length) L.innerHTML='<p class="hint">Aucune annotation sur ce morceau.</p>';
+  if (s.notes.length){ const d=document.createElement('div'); d.className='rv';
+    d.innerHTML='<div class="lbl">'+s.notes.length+' note'+(s.notes.length>1?'s':'')+' tapée'+(s.notes.length>1?'s':'')+'</div>'+
+      s.notes.map(n=>'<div>• '+esc(n.text)+' <small style="color:var(--mute)">('+(n.scope==='groupe'?'groupe':'perso')+')</small></div>').join('');
+    L.appendChild(d); }
+  plan.draw.forEach((d,i)=>{
+    const el=document.createElement('div'); el.className='rv';
+    el.innerHTML='<div class="lbl">Dessin '+(i+1)+' — sous « '+esc(d.ctx||'…')+' »</div>';
+    const img=new Image(); img.src=d.canvas.toDataURL('image/png'); el.appendChild(img);
+    const r=document.createElement('div'); r.className='r';
+    r.innerHTML='<select class="m"><option value="image">Garder en image</option><option value="text">Retaper en texte</option><option value="skip">Ignorer</option></select>'+
+      '<select class="s"><option value="perso">Perso</option><option value="groupe">Groupe</option></select><input type="text" placeholder="Texte de la note">';
+    const [sm,ss]=r.querySelectorAll('select'), inp=r.querySelector('input');
+    sm.value=d.mode; ss.value=d.scope; inp.value=d.text; inp.style.display=d.mode==='text'?'':'none';
+    sm.onchange=()=>{ d.mode=sm.value; inp.style.display=d.mode==='text'?'':'none'; refresh(); };
+    ss.onchange=()=>{ d.scope=ss.value; refresh(); };
+    inp.oninput=()=>{ d.text=inp.value; refresh(); };
+    el.appendChild(r); L.appendChild(el);
+  });
+  refresh();
+}
+function refresh(){
+  plan.out=buildOutput();
+  $('rvOut').textContent=plan.out.text;
+  const np=plan.out.pngs.length;
+  $('xPng').style.display=np?'':'none'; $('xPng').textContent='⬇ Images ('+np+')';
+  $('rvHint').innerHTML='Le <b>.txt</b> remplace celui de ton dossier LivePrompter (même nom : <b>'+esc(plan.out.fname)+'</b>).'+
+    (np? ' Les images vont dans le sous-dossier <b>Pictures</b> de ce dossier.' : '');
+  const canShare=f=>{ try{ return navigator.canShare && navigator.canShare({files:f}); }catch(e){ return false; } };
+  $('xShTxt').style.display = canShare([new File(['x'],'a.txt',{type:'text/plain'})])? '':'none';
+  $('xShPng').style.display = np && canShare([new File(['x'],'a.png',{type:'image/png'})])? '':'none';
+}
+$('bExport').onclick=()=>{ const s=song(); if(!s){ toast('Ouvre d\'abord un morceau'); return; } stopPlay(); plan={ draw:clusters() }; drawReview(); show('shExp'); };
+$('xClose').onclick=hide;
+const txtBlob=()=>new Blob([new TextEncoder().encode(plan.out.text.replace(/\n?$/,'\n'))],{type:'text/plain'});
+const pngBlob=d=>new Promise(r=>d.canvas.toBlob(r,'image/png'));
+function dl(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); }
+$('xTxt').onclick=()=>{ dl(txtBlob(), plan.out.fname); toast('Morceau téléchargé'); };
+$('xPng').onclick=async()=>{ for(const d of plan.out.pngs){ dl(await pngBlob(d), d.fname); await new Promise(r=>setTimeout(r,400)); } toast('Images téléchargées'); };
+$('xShTxt').onclick=async()=>{ try{ await navigator.share({ files:[new File([txtBlob()],plan.out.fname,{type:'text/plain'})] }); }catch(e){} };
+$('xShPng').onclick=async()=>{ const f=[]; for(const d of plan.out.pngs) f.push(new File([await pngBlob(d)], d.fname, {type:'image/png'}));
+  try{ await navigator.share({ files:f }); }catch(e){} };
+$('xDbx').onclick=async()=>{
+  if(!dbxReady()){ toast('Configure d\'abord Dropbox (⇅ Session → Dropbox)'); return; }
+  const dir=lpDir(), items=[{ path:dir+'/'+plan.out.fname, blob:txtBlob(), mode:'overwrite', label:plan.out.fname }];
+  for(const d of plan.out.pngs) items.push({ path:dir+'/Pictures/'+d.fname, blob:await pngBlob(d), mode:'overwrite', label:d.fname });
+  await sendOrQueue(items); libStore(song().name, plan.out.text);
+};
+if (window.showDirectoryPicker) $('xDir').style.display='';
+$('xDir').onclick=async()=>{
+  try{
+    const root = (libDir && await ensurePerm(libDir)) ? libDir : await window.showDirectoryPicker({ id:'lpdir', mode:'readwrite' });
+    const put=async(dir,name,blob)=>{ const fh=await dir.getFileHandle(name,{create:true}); const w=await fh.createWritable(); await w.write(blob); await w.close(); };
+    await put(root, plan.out.fname, txtBlob());
+    if (plan.out.pngs.length){ const pics=await root.getDirectoryHandle('Pictures',{create:true}); for(const d of plan.out.pngs) await put(pics, d.fname, await pngBlob(d)); }
+    libStore(song().name, plan.out.text); toast('Écrit dans « '+root.name+' » ✔');
+  }catch(e){ if(e.name!=='AbortError') toast('Écriture impossible : '+e.message); }
+};
+$('xDone').onclick=()=>{
+  const s=song(); libStore(s.name, plan.out.text);
+  if (!$('xDone').dataset.sure){ $('xDone').dataset.sure=1; $('xDone').textContent='Confirmer (as-tu bien enregistré le fichier ?)'; return; }
+  delete $('xDone').dataset.sure; $('xDone').textContent='Terminé : repartir du fichier mis à jour';
+  s.text=plan.out.text; s.notes=[]; s.strokes=[]; undoStack=[]; save(); hide(); render(); toast('Annotations intégrées');
+};
+
+// ---------- session JSON ----------
+const pad2=n=>String(n).padStart(2,'0');
+function stamp(){ const d=new Date(); return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+' '+pad2(d.getHours())+'h'+pad2(d.getMinutes()); }
+function deviceName(){ if(!S.set.device){ S.set.device=/Android|iPad|Mobile|Tablet/i.test(navigator.userAgent)?'Tablette':'PC'; save(); } return S.set.device; }
+function sessionJSON(){
+  return JSON.stringify({ format:'lp-repet', version:2, exportedAt:new Date().toISOString(), device:deviceName(), num:S.set.num,
+    songs:S.songs.map(s=>({ name:s.name, text:s.text, notes:s.notes, strokes:s.strokes })) }, null, 1);
+}
+const sessName=()=>'Repet '+stamp()+'.json';
+$('bSess').onclick=()=>{ stopPlay(); drawSess(); show('shSess'); };
+$('sessClose').onclick=hide;
+$('sxDl').onclick=()=>{ if(!S.songs.length) return toast('Aucun morceau ouvert'); dl(new Blob([sessionJSON()],{type:'application/json'}), sessName()); toast('Session téléchargée'); };
+try{ if(navigator.canShare && navigator.canShare({files:[new File(['x'],'a.json',{type:'application/json'})]})) $('sxShare').style.display=''; }catch(e){}
+$('sxShare').onclick=async()=>{ try{ await navigator.share({ files:[new File([sessionJSON()], sessName(), {type:'application/json'})] }); }catch(e){} };
+$('sxDbx').onclick=async()=>{
+  if(!S.songs.length) return toast('Aucun morceau ouvert');
+  if(!dbxReady()){ openDbx(); return; }
+  const n=sessName();
+  await sendOrQueue([{ path:lpDir()+'/_Repet/'+n, blob:new Blob([sessionJSON()],{type:'application/json'}), mode:'add', label:n }]);
+  drawSess();
+};
+
+let pendingImport=null;
+$('siFile').onclick=()=>$('jsonFile').click();
+$('jsonFile').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(f) prepareImport(await f.text(), f.name); };
+function prepareImport(txt, label){
+  let j; try{ j=JSON.parse(txt); }catch(e){ return toast('Fichier illisible'); }
+  if(!j || j.format!=='lp-repet' || !Array.isArray(j.songs)) return toast('Ce n\'est pas une session LivePrompter Répet');
+  pendingImport=j;
+  const clash=j.songs.filter(x=>S.songs.some(s=>s.name===x.name));
+  const ann=j.songs.reduce((a,x)=>a+(x.notes||[]).length+(x.strokes||[]).length,0);
+  $('impInfo').innerHTML='<b>'+esc(label)+'</b><br>'+(j.device?'Exportée depuis : '+esc(j.device)+' · ':'')+(j.exportedAt?new Date(j.exportedAt).toLocaleString('fr-FR'):'')+
+    '<br>'+j.songs.length+' morceau'+(j.songs.length>1?'x':'')+', '+ann+' annotation'+(ann>1?'s':'')+'.'+
+    (clash.length?'<br><br>⚠ Remplacera la version ouverte ici de : <b>'+clash.map(x=>esc(x.name)).join(', ')+'</b>.':'');
+  show('shImp');
+}
+$('impCancel').onclick=()=>{ pendingImport=null; hide(); };
+$('impOk').onclick=()=>{
+  const j=pendingImport; if(!j) return hide();
+  for(const x of j.songs){
+    const s={ id:uid(), name:String(x.name||'Morceau'), text:String(x.text||''), notes:Array.isArray(x.notes)?x.notes:[], strokes:Array.isArray(x.strokes)?x.strokes:[] };
+    const i=S.songs.findIndex(o=>o.name===s.name);
+    if(i>=0) S.songs[i]=s; else S.songs.push(s);
+  }
+  if (typeof j.num==='number' && j.num!==S.set.num) toast('Note : la session utilisait le numéro perso '+j.num+' (ici '+S.set.num+')');
+  S.cur=S.songs.findIndex(o=>o.name===String(j.songs[0].name||'Morceau'));
+  pendingImport=null; undoStack=[]; save(); hide(); render(); window.scrollTo(0,0); toast('Session importée');
+};
+
+// ---------- Dropbox (OAuth PKCE sans redirection) ----------
+const TOK='lpRepet.dbx', QK='lpRepet.queue';
+let tok=null; try{ tok=JSON.parse(localStorage.getItem(TOK)); }catch(e){}
+const lpDir=()=>('/'+(S.set.dbxDir||'/LivePrompter').replace(/^\/+|\/+$/g,'')).replace(/^\/$/,'');
+const dbxReady=()=>!!(S.set.dbxKey && tok && tok.refresh);
+function b64url(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+let verifier=null;
+function openDbx(){ $('dbxKey').value=S.set.dbxKey||''; $('dbxDir').value=S.set.dbxDir||'/LivePrompter'; $('dbxCode').value=''; show('shDbx'); }
+$('bDbxSetup').onclick=openDbx; $('dbxClose').onclick=()=>{ hide(); drawSess(); };
+$('dbxAuth').onclick=async()=>{
+  const key=$('dbxKey').value.trim(); if(!key) return toast('Colle d\'abord la clé d\'app');
+  S.set.dbxKey=key; S.set.dbxDir=$('dbxDir').value.trim()||'/LivePrompter'; save();
+  verifier=b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const ch=b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const url='https://www.dropbox.com/oauth2/authorize?client_id='+encodeURIComponent(key)+'&response_type=code&token_access_type=offline&code_challenge_method=S256&code_challenge='+ch;
+  window.open(url,'_blank');
+};
+$('dbxOk').onclick=async()=>{
+  const code=$('dbxCode').value.trim(); if(!code||!verifier) return toast('Commence par « Autoriser l\'accès »');
+  S.set.dbxDir=$('dbxDir').value.trim()||'/LivePrompter'; save();
+  try{
+    const r=await fetch('https://api.dropboxapi.com/oauth2/token',{ method:'POST', body:new URLSearchParams({ code, grant_type:'authorization_code', code_verifier:verifier, client_id:S.set.dbxKey }) });
+    const j=await r.json(); if(!r.ok||!j.refresh_token) throw new Error(j.error_description||j.error||r.status);
+    tok={ access:j.access_token, exp:Date.now()+(j.expires_in-60)*1000, refresh:j.refresh_token }; localStorage.setItem(TOK, JSON.stringify(tok));
+    hide(); drawSess(); toast('Dropbox connecté ✔'); flushQueue(true);
+  }catch(e){ toast('Échec de la connexion : '+e.message); }
+};
+$('dbxLogout').onclick=()=>{ tok=null; try{ localStorage.removeItem(TOK); }catch(e){} hide(); drawSess(); toast('Dropbox déconnecté'); };
+async function accessToken(){
+  if(tok && tok.access && Date.now()<tok.exp) return tok.access;
+  const r=await fetch('https://api.dropboxapi.com/oauth2/token',{ method:'POST', body:new URLSearchParams({ grant_type:'refresh_token', refresh_token:tok.refresh, client_id:S.set.dbxKey }) });
+  const j=await r.json(); if(!r.ok) { const e=new Error(j.error_description||'jeton refusé'); e.auth=true; throw e; }
+  tok.access=j.access_token; tok.exp=Date.now()+(j.expires_in-60)*1000; localStorage.setItem(TOK, JSON.stringify(tok)); return tok.access;
+}
+const argHdr=o=>JSON.stringify(o).replace(/[\u007f-￿]/g, c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+async function dbxUpload(path, blob, mode){
+  const r=await fetch('https://content.dropboxapi.com/2/files/upload',{ method:'POST', headers:{ Authorization:'Bearer '+await accessToken(),
+    'Content-Type':'application/octet-stream', 'Dropbox-API-Arg':argHdr({ path, mode:mode==='add'?'add':'overwrite', autorename:mode==='add', mute:false }) }, body:blob });
+  if(!r.ok){ const t=await r.text(); const e=new Error(t.slice(0,160)); e.auth=r.status===401; e.http=r.status; throw e; }
+  return r.json();
+}
+async function dbxRpc(ep, body){
+  const r=await fetch('https://api.dropboxapi.com/2/'+ep,{ method:'POST', headers:{ Authorization:'Bearer '+await accessToken(), 'Content-Type':'application/json' }, body:JSON.stringify(body) });
+  if(!r.ok) throw new Error((await r.text()).slice(0,160)); return r.json();
+}
+async function dbxDownload(path){
+  const r=await fetch('https://content.dropboxapi.com/2/files/download',{ method:'POST', headers:{ Authorization:'Bearer '+await accessToken(), 'Dropbox-API-Arg':argHdr({ path }) } });
+  if(!r.ok) throw new Error((await r.text()).slice(0,160)); return r.text();
+}
+$('siDbx').onclick=async()=>{
+  if(!dbxReady()){ openDbx(); return; }
+  const L=$('siList'); L.innerHTML='<p class="hint">Chargement…</p>';
+  try{
+    const j=await dbxRpc('files/list_folder',{ path:lpDir()+'/_Repet' });
+    const f=j.entries.filter(e=>e['.tag']==='file' && /\.json$/i.test(e.name)).sort((a,b)=>b.server_modified.localeCompare(a.server_modified)).slice(0,15);
+    L.innerHTML = f.length? '' : '<p class="hint">Aucune session dans '+esc(lpDir())+'/_Repet</p>';
+    f.forEach(e=>{ const d=document.createElement('div'); d.className='it'; d.textContent='📄 '+e.name;
+      d.onclick=async()=>{ try{ prepareImport(await dbxDownload(e.path_lower), e.name); }catch(x){ toast('Téléchargement impossible : '+x.message); } }; L.appendChild(d); });
+  }catch(e){ L.innerHTML='<p class="hint">'+(navigator.onLine?'Dossier introuvable ou accès refusé : '+esc(e.message):'Pas de connexion.')+'</p>'; }
+};
+
+// ---------- file d'attente hors ligne ----------
+function qLoad(){ try{ return JSON.parse(localStorage.getItem(QK))||[]; }catch(e){ return []; } }
+function qSave(q){ try{ localStorage.setItem(QK, JSON.stringify(q)); return true; }catch(e){ return false; } }
+const blobToB64=b=>new Promise(r=>{ const f=new FileReader(); f.onload=()=>r(f.result.split(',')[1]); f.readAsDataURL(b); });
+const b64ToBlob=b=>new Blob([Uint8Array.from(atob(b),c=>c.charCodeAt(0))]);
+async function sendOrQueue(items){
+  if (navigator.onLine && dbxReady()){
+    let done=0;
+    try{ for(const it of items){ await dbxUpload(it.path, it.blob, it.mode); done++; } toast('Envoyé dans Dropbox ✔ ('+done+' fichier'+(done>1?'s':'')+')'); return true; }
+    catch(e){ if(e.auth){ toast('Accès Dropbox expiré : reconnecte-toi'); } items=items.slice(done); }
+  }
+  const q=qLoad();
+  for(const it of items) q.push({ path:it.path, mode:it.mode, label:it.label, b64:await blobToB64(it.blob), at:Date.now() });
+  if(!qSave(q)){ toast('Stockage local plein : télécharge le fichier à la place'); return false; }
+  toast('Pas de connexion : sauvegardé sur l\'appareil, envoi proposé au retour du réseau');
+  updateBanner(); return false;
+}
+let flushing=false;
+async function flushQueue(silent){
+  if(flushing) return; const q=qLoad(); if(!q.length) return updateBanner();
+  if(!navigator.onLine || !dbxReady()){ if(!silent) toast(dbxReady()?'Toujours pas de connexion':'Configure d\'abord Dropbox'); return; }
+  flushing=true; let ok=0;
+  try{ while(q.length){ const it=q[0]; await dbxUpload(it.path, b64ToBlob(it.b64), it.mode); q.shift(); qSave(q); ok++; } }
+  catch(e){ toast('Envoi interrompu : '+(e.auth?'reconnecte Dropbox':e.message)); }
+  flushing=false; if(ok) toast(ok+' fichier'+(ok>1?'s':'')+' envoyé'+(ok>1?'s':'')+' dans Dropbox ✔');
+  updateBanner(); drawSess();
+}
+let bannerSnooze=false;
+function updateBanner(){
+  const n=qLoad().length;
+  $('banner').classList.toggle('on', n>0 && navigator.onLine && !bannerSnooze);
+  $('bannerTxt').textContent = n+' fichier'+(n>1?'s':'')+' en attente d\'envoi vers Dropbox. La connexion est revenue : les envoyer maintenant ?';
+}
+$('bannerGo').onclick=()=>flushQueue(false);
+$('bannerLater').onclick=()=>{ bannerSnooze=true; updateBanner(); };
+$('bQSend').onclick=()=>flushQueue(false);
+window.addEventListener('online', ()=>{ bannerSnooze=false; updateBanner(); });
+window.addEventListener('offline', updateBanner);
+function drawSess(){
+  $('dbxState').innerHTML = dbxReady()? '<span class="st ok">● Connecté</span> — dossier <code>'+esc(lpDir()||'/')+'</code>' : '○ Non configuré';
+  $('dbxState').className='st';
+  const q=qLoad();
+  $('qState').textContent = q.length? q.length+' fichier'+(q.length>1?'s':'')+' en attente : '+q.map(x=>x.label).join(', ') : (navigator.onLine?'En ligne':'Hors ligne');
+  $('bQSend').style.display = q.length? '':'none';
+}
+
+// ---------- bibliothèque (titres + setlists) ----------
+const LK='lpRepet.lib';
+let LIB={ src:'', at:0, files:{}, sets:[] };
+try{ const j=JSON.parse(localStorage.getItem(LK)); if(j&&j.files) LIB=j; }catch(e){}
+function libSave(){ try{ localStorage.setItem(LK, JSON.stringify(LIB)); }catch(e){ toast('Mémoire pleine : bibliothèque non mise en cache'); } }
+function libStore(name, text){ if(LIB.files[name]){ LIB.files[name]={ rev:null, text }; libSave(); } }
+let libTab='sets', libSet=null, libDir=null, libDirOk=false;
+function parseSetlist(txt){
+  const out=[];
+  for (let l of txt.replace(/^﻿/,'').split(/\r?\n/)){
+    l=l.trim(); if(!l || l.startsWith('#')) continue;
+    if (/^-.*-$/.test(l) || /^—.*—$/.test(l)){ out.push({ div:l.replace(/^[-—\s]+|[-—\s]+$/g,'') }); continue; }
+    out.push({ song:l.replace(/\s*\{[^}]*\}\s*$/,'').trim() });
+  }
+  return out;
+}
+const setSongs=n=>{ const st=LIB.sets.find(x=>x.name===n); return st? st.items.filter(i=>i.song && LIB.files[i.song]) : []; };
+function libLine(L, name, onclick, extra){
+  const d=document.createElement('div'); const has=!!LIB.files[name]||!!S.songs.find(x=>x.name===name);
+  const open=S.songs.find(x=>x.name===name); const k=open? open.notes.length+open.strokes.length : 0;
+  d.className='it'+(has?'':' miss')+(song()&&song().name===name?' on':'');
+  d.innerHTML='<span class="n">'+esc(name)+'</span>'+(k?'<span class="k">✎ '+k+'</span>':'')+(extra?'<span class="k2">'+extra+'</span>':'')+(has?'':'<span class="k2">introuvable</span>');
+  if(has) d.onclick=onclick; L.appendChild(d);
+}
+function drawLib(){
+  const L=$('songs'); L.innerHTML='';
+  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on', b.dataset.tab===libTab));
+  const q=$('libSearch').value.trim().toLowerCase();
+  $('libSearch').style.display = libTab==='cur'? 'none':'';
+  if (libTab==='cur') drawCurrent(L);
+  else if (q || libTab==='all'){
+    const names=Object.keys(LIB.files).sort((a,b)=>a.localeCompare(b,'fr')).filter(n=>!q||n.toLowerCase().includes(q));
+    if(!names.length) L.innerHTML='<p class="hint">'+(Object.keys(LIB.files).length? 'Aucun titre trouvé.' : 'Bibliothèque vide : appuie sur « Mettre à jour ».')+'</p>';
+    names.forEach(n=>libLine(L, n, ()=>openLib(n,null)));
+  } else if (libSet){
+    const st=LIB.sets.find(x=>x.name===libSet);
+    const b=document.createElement('div'); b.className='back'; b.textContent='‹ Toutes les setlists'; b.onclick=()=>{ libSet=null; drawLib(); }; L.appendChild(b);
+    const h=document.createElement('div'); h.className='div'; h.textContent=libSet; L.appendChild(h);
+    let n=0; (st?st.items:[]).forEach(it=>{
+      if (it.div){ const d=document.createElement('div'); d.className='div'; d.textContent=it.div; L.appendChild(d); return; }
+      const idx = LIB.files[it.song] ? n++ : -1;
+      libLine(L, it.song, ()=>openLib(it.song, { set:libSet, idx }), idx>=0? String(idx+1) : '');
+    });
+  } else {
+    if(!LIB.sets.length) L.innerHTML='<p class="hint">'+(LIB.at? 'Aucune setlist trouvée dans le dossier « Setlists ».' : 'Bibliothèque vide : appuie sur « Mettre à jour ».')+'</p>';
+    LIB.sets.forEach(st=>{ const d=document.createElement('div'); d.className='it';
+      const c=st.items.filter(i=>i.song).length;
+      d.innerHTML='<span class="n">📋 '+esc(st.name)+'</span><span class="k2">'+c+' titre'+(c>1?'s':'')+'</span>';
+      d.onclick=()=>{ libSet=st.name; drawLib(); }; L.appendChild(d); });
+  }
+  $('bRemove').style.display = song() && libTab==='cur' ? '':'none';
+  const src = LIB.src==='local' ? 'dossier du PC' + (libDirOk?'':' (à reconnecter)') : LIB.src==='dropbox' ? 'Dropbox' : '—';
+  $('libState').textContent = LIB.at ? Object.keys(LIB.files).length+' titres · '+LIB.sets.length+' setlist'+(LIB.sets.length>1?'s':'')+' · source : '+src+' · mis à jour '+new Date(LIB.at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})+(navigator.onLine?'':' · hors ligne') : 'Pas encore de bibliothèque.';
+  $('bLocal').textContent = libDir && !libDirOk ? '📁 Reconnecter « '+libDir.name+' »' : '📁 Dossier du PC…';
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ libTab=b.dataset.tab; drawLib(); });
+$('libSearch').oninput=drawLib;
+function openLibSheet(){ stopPlay(); if(libSet===null && S.curSet) libSet=S.curSet.set; drawLib(); show('shSongs');
+  if (LIB.src!=='local' && dbxReady() && navigator.onLine && Date.now()-LIB.at>10*60*1000) syncLib(true); }
+$('bSongs').onclick=openLibSheet; $('bOpen0').onclick=openLibSheet;
+
+function openLib(name, setCtx){
+  const t=LIB.files[name] && LIB.files[name].text;
+  let i=S.songs.findIndex(x=>x.name===name);
+  if (i>=0){ const s=S.songs[i]; if (t!=null && t!==s.text && !s.notes.length && !s.strokes.length) s.text=t; }
+  else { S.songs.push({ id:uid(), name, text:t||'', notes:[], strokes:[] }); i=S.songs.length-1; }
+  S.cur=i; S.curSet=setCtx && setCtx.idx>=0 ? setCtx : null; undoStack=[]; save(); hide(); render(); window.scrollTo(0,0);
+}
+function stepSet(d){
+  if(!S.curSet) return; const list=setSongs(S.curSet.set); const j=S.curSet.idx+d;
+  if (j<0||j>=list.length){ toast(d>0?'Fin de la setlist':'Début de la setlist'); return; }
+  stopPlay(); openLib(list[j].song, { set:S.curSet.set, idx:j });
+}
+$('bPrev').onclick=()=>stepSet(-1); $('bNext').onclick=()=>stepSet(1);
+
+// --- source Dropbox
+async function dbxList(path){
+  let j=await dbxRpc('files/list_folder',{ path }), all=j.entries;
+  while (j.has_more){ j=await dbxRpc('files/list_folder/continue',{ cursor:j.cursor }); all=all.concat(j.entries); }
+  return all.filter(e=>e['.tag']==='file');
+}
+async function pool(items, n, fn){ let k=0; await Promise.all(Array.from({length:Math.min(n,items.length)}, async()=>{ while(k<items.length){ const it=items[k++]; await fn(it); } })); }
+let syncing=false;
+async function syncLib(silent){
+  if (LIB.src==='local' || (libDir && !dbxReady())) return syncLocal(silent);
+  if (!dbxReady()){ if(!silent) { toast('Connecte d\'abord Dropbox'); openDbx(); } return; }
+  if (!navigator.onLine){ if(!silent) toast('Hors ligne : bibliothèque en cache utilisée'); return; }
+  if (syncing) return; syncing=true; $('libState').textContent='Mise à jour depuis Dropbox…';
+  try{
+    const dir=lpDir(), songsF=(await dbxList(dir)).filter(e=>/\.txt$/i.test(e.name));
+    let setsF=[]; try{ setsF=(await dbxList(dir+'/Setlists')).filter(e=>/\.txt$/i.test(e.name)); }catch(e){}
+    const files={}, todo=[];
+    for (const e of songsF){ const n=e.name.replace(/\.txt$/i,''); const old=LIB.files[n];
+      if (old && old.rev===e.rev) files[n]=old; else todo.push({ n, e }); }
+    let done=0;
+    await pool(todo, 4, async t=>{ const txt=(await dbxDownload(t.e.path_lower)).replace(/^﻿/,'').replace(/\r\n?/g,'\n'); files[t.n]={ rev:t.e.rev, text:txt };
+      if(++done%10===0) $('libState').textContent='Mise à jour depuis Dropbox… '+done+'/'+todo.length; });
+    const sets=[];
+    await pool(setsF, 4, async e=>{ sets.push({ name:e.name.replace(/\.txt$/i,''), items:parseSetlist(await dbxDownload(e.path_lower)) }); });
+    sets.sort((a,b)=>a.name.localeCompare(b.name,'fr'));
+    LIB={ src:'dropbox', at:Date.now(), files, sets }; libSave();
+    if(!silent || todo.length) toast('Bibliothèque à jour ✔ ('+Object.keys(files).length+' titres, '+todo.length+' nouveau'+(todo.length>1?'x':'')+' ou modifié'+(todo.length>1?'s':'')+')');
+  }catch(e){ if(!silent) toast('Mise à jour impossible : '+e.message); }
+  syncing=false; if (openSheet===$('shSongs')) drawLib();
+}
+$('bSync').onclick=()=>syncLib(false);
+
+// --- source dossier local (PC)
+function idb(){ return new Promise((res,rej)=>{ const r=indexedDB.open('lpRepet',1); r.onupgradeneeded=()=>r.result.createObjectStore('h'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function idbGet(k){ try{ const d=await idb(); return await new Promise(r=>{ const q=d.transaction('h').objectStore('h').get(k); q.onsuccess=()=>r(q.result); q.onerror=()=>r(null); }); }catch(e){ return null; } }
+async function idbSet(k,v){ try{ const d=await idb(); await new Promise(r=>{ const t=d.transaction('h','readwrite'); t.objectStore('h').put(v,k); t.oncomplete=r; t.onerror=r; }); }catch(e){} }
+async function ensurePerm(h, ask){
+  try{ const o={mode:'readwrite'}; if (await h.queryPermission(o)==='granted') return true; if (ask) return (await h.requestPermission(o))==='granted'; }catch(e){}
+  return false;
+}
+async function readDir(dir){ const out=[]; for await (const [n,h] of dir.entries()) if (h.kind==='file' && /\.txt$/i.test(n)) out.push([n,h]); return out; }
+async function syncLocal(silent){
+  if (!libDir) return;
+  libDirOk = await ensurePerm(libDir, !silent);
+  if (!libDirOk){ if(!silent) toast('Accès au dossier refusé'); if (openSheet===$('shSongs')) drawLib(); return; }
+  try{
+    const files={};
+    for (const [n,h] of await readDir(libDir)) files[n.replace(/\.txt$/i,'')]={ rev:null, text:(await (await h.getFile()).text()).replace(/^﻿/,'').replace(/\r\n?/g,'\n') };
+    const sets=[];
+    try{ const sd=await libDir.getDirectoryHandle('Setlists'); for (const [n,h] of await readDir(sd)) sets.push({ name:n.replace(/\.txt$/i,''), items:parseSetlist(await (await h.getFile()).text()) }); }catch(e){}
+    sets.sort((a,b)=>a.name.localeCompare(b.name,'fr'));
+    LIB={ src:'local', at:Date.now(), files, sets }; libSave();
+    if(!silent) toast('Dossier lu ✔ ('+Object.keys(files).length+' titres, '+sets.length+' setlist'+(sets.length>1?'s':'')+')');
+  }catch(e){ toast('Lecture du dossier impossible : '+e.message); }
+  if (openSheet===$('shSongs')) drawLib();
+}
+if (window.showDirectoryPicker) $('bLocal').style.display='';
+$('bLocal').onclick=async()=>{
+  try{
+    if (libDir && !libDirOk){ await syncLocal(false); if (libDirOk) return; }
+    const h=await window.showDirectoryPicker({ id:'lpdir', mode:'readwrite' });
+    libDir=h; await idbSet('dir', h); await syncLocal(false);
+  }catch(e){ if(e.name!=='AbortError') toast('Dossier inaccessible : '+e.message); }
+};
+(async()=>{ if (!window.showDirectoryPicker) return; const h=await idbGet('dir'); if(!h) return; libDir=h; libDirOk=await ensurePerm(h,false); if (libDirOk && LIB.src==='local') syncLocal(true); })();
+if (LIB.src!=='local' && dbxReady() && navigator.onLine) setTimeout(()=>syncLib(true), 800);
+
+// ---------- démarrage ----------
+// Version hébergée : installable + hors ligne
+if ('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+const fitBar=()=>{ $('main').style.paddingTop=($('bar').offsetHeight+10)+'px'; };
+try{ new ResizeObserver(fitBar).observe($('bar')); }catch(e){ window.addEventListener('resize',fitBar); }
+fitBar();
+document.querySelectorAll('.sw.pen').forEach(x=>x.classList.toggle('on',x.dataset.c===S.set.color));
+document.querySelectorAll('.sw.hlc').forEach(x=>x.classList.toggle('on',x.dataset.h===S.set.hlColor));
+$('bHlSize').textContent='▬ '+S.set.hlSize; $('bErSize').textContent='● '+S.set.eraseSize; drawEk();
+$('bWidth').textContent='◍ '+S.set.width;
+if (S.cur>=S.songs.length) S.cur=S.songs.length-1;
+render(); updateBanner();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(()=>requestAnimationFrame(redraw));
+</script>
+</body>
+</html>
